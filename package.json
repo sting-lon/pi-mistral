@@ -1,0 +1,43 @@
+{
+  "name": "pi-mistral",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Mistral Vibe subscription provider for Pi",
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ],
+    "image": "https://raw.githubusercontent.com/sting-lon/pi-mistral/main/assets/mistral-vibe-logo.png"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.19",
+    "typescript": "^5.9.3"
+  },
+  "license": "MIT",
+  "keywords": [
+    "pi-package",
+    "mistral",
+    "vibe",
+    "provider",
+    "oauth"
+  ],
+  "files": [
+    "src/*.ts",
+    "README.md",
+    "CHANGELOG.md",
+    "tsconfig.json",
+    "assets/*.png"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sting-lon/pi-mistral.git"
+  },
+  "homepage": "https://github.com/sting-lon/pi-mistral#readme",
+  "bugs": {
+    "url": "https://github.com/sting-lon/pi-mistral/issues"
+  }
+}
