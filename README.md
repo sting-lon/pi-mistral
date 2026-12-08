@@ -38,13 +38,22 @@ Run `/model` and pick a `mistral-vibe/*` entry.
 ## Troubleshooting
 
 - If `/model` shows no `mistral-vibe` entries, run `/login mistral-vibe` first.
-- If requests fail with `Cannot determine the Mistral Vibe CLI version from PyPI`, Pi could not
-  reach pypi.org when it started. Run `/reload` once pypi.org is reachable.
+- The Vibe CLI version reported to Mistral is looked up on pypi.org at startup when reachable.
+  An unreachable pypi.org is not an error: the provider falls back to a pinned version.
 - If requests fail with an authentication error, Mistral revoked the key. Run
   `/login mistral-vibe` again.
+- If the browser sign-in reports that it expired, start `/login mistral-vibe` again; the
+  sign-in deadline is set by Mistral and cannot be extended.
 
 ## Uninstall
 
 ```bash
 pi remove npm:pi-mistral
 ```
+
+## Credits
+
+pi-mistral speaks the same sign-in and request-attribution protocol as
+[Mistral Vibe](https://github.com/mistralai/mistral-vibe), which is licensed under the
+Apache License 2.0. The derived portions are listed in [NOTICE](NOTICE).
+

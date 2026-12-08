@@ -3,14 +3,11 @@ import { mistralConversationsApi } from '@earendil-works/pi-ai/compat';
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { vibeAuth } from './auth.ts';
-import { loadVibeCliVersion } from './vibe-cli-version.ts';
+import { isRecord } from './is-record.ts';
 import { withVibeIdentity } from './vibe-identity.ts';
 
-const PROVIDER_ID = 'mistral-vibe';
-const PROVIDER_NAME = 'Mistral Vibe';
-const MISTRAL_API_URL = 'https://api.mistral.ai';
-const MISTRAL_CATALOG_PROVIDER = 'mistral';
-const VIBE_COMPACTION_TOKENS = 400_000;
+const PINNED_CLI_VERSION = '3.2.1';
+const VIBE_AUTO_COMPACT_AT = 400_000;
 const VIBE_MODEL_IDS = new Set([
     'mistral-large-4',
     'mistral-medium-latest',
@@ -19,26 +16,45 @@ const VIBE_MODEL_IDS = new Set([
     'deepseek-v4-1-flash-1017',
 ]);
 
-const listVibeModels = () =>
-    getBuiltinModels(MISTRAL_CATALOG_PROVIDER)
-        .filter((mistralModel) => VIBE_MODEL_IDS.has(mistralModel.id))
-        .map((mistralModel) => ({
-            ...mistralModel,
-            provider: PROVIDER_ID,
-            contextWindow: Math.min(mistralModel.contextWindow, VIBE_COMPACTION_TOKENS),
-        }));
+const loadCliVersion = async (): Promise<string> => {
+    try {
+        const response = await fetch('https://pypi.org/pypi/mistral-vibe/json', {
+            signal: AbortSignal.timeout(2_500),
+            redirect: 'error',
+        });
+        const pypi: unknown = await response.json();
+        const version = isRecord(pypi) && isRecord(pypi.info) ? pypi.info.version : undefined;
+        return typeof version === 'string' && /^\d+\.\d[\w.+-]*$/.test(version)
+            ? version
+            : PINNED_CLI_VERSION;
+    } catch {
+        return PINNED_CLI_VERSION;
+    }
+};
 
 const registerMistralVibe = async (pi: ExtensionAPI): Promise<void> => {
-    const vibeCliVersion = await loadVibeCliVersion();
-    const mistralVibeProvider = createProvider({
-        id: PROVIDER_ID,
-        name: PROVIDER_NAME,
-        baseUrl: MISTRAL_API_URL,
-        auth: { oauth: vibeAuth },
-        models: listVibeModels(),
-        api: withVibeIdentity(mistralConversationsApi(), vibeCliVersion),
-    });
-    pi.registerProvider(mistralVibeProvider);
+    const cliVersion = await loadCliVersion();
+    const models = getBuiltinModels('mistral')
+        .filter((model) => VIBE_MODEL_IDS.has(model.id))
+        .map((model) => ({
+            ...model,
+            provider: 'mistral-vibe',
+            contextWindow: Math.min(model.contextWindow, VIBE_AUTO_COMPACT_AT),
+        }));
+    if (models.length === 0) {
+        throw new Error("pi-mistral found no Vibe models in Pi's Mistral catalog. Update Pi or pi-mistral.");
+    }
+
+    pi.registerProvider(
+        createProvider({
+            id: 'mistral-vibe',
+            name: 'Mistral Vibe',
+            baseUrl: 'https://api.mistral.ai',
+            auth: { oauth: vibeAuth },
+            models,
+            api: withVibeIdentity(mistralConversationsApi(), cliVersion),
+        }),
+    );
 };
 
 export default registerMistralVibe;

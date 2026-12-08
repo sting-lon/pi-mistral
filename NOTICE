@@ -1,0 +1,12 @@
+pi-mistral
+Copyright 2026 pi-mistral contributors
+
+Portions of `src/` are derived from Mistral Vibe
+(https://github.com/mistralai/mistral-vibe), Copyright 2026 Mistral AI,
+licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+
+Changes: reimplemented in TypeScript for Pi. No file is copied verbatim; the derived
+parts are protocol behaviour (sign-in flow, request metadata, terminal detection).
+
+pi-mistral is licensed under the MIT License; see LICENSE.
