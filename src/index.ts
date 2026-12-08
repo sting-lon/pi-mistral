@@ -1,4 +1,5 @@
 import { createProvider } from '@earendil-works/pi-ai';
+import type { Model, RefreshModelsContext } from '@earendil-works/pi-ai';
 import { mistralConversationsApi } from '@earendil-works/pi-ai/compat';
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
@@ -32,6 +33,57 @@ const loadCliVersion = async (): Promise<string> => {
     }
 };
 
+const loadVibeModels = async (
+    context: RefreshModelsContext,
+): Promise<Model<'mistral-conversations'>[]> => {
+    const apiKey = context.credential?.type === 'api_key' ? context.credential.key : undefined;
+    if (!apiKey) return [];
+
+    const response = await fetch('https://api.mistral.ai/v1/model-catalog?surface=vibe-code', {
+        headers: { authorization: `Bearer ${apiKey}` },
+        signal: context.signal,
+        redirect: 'error',
+    });
+    if (!response.ok) throw new Error(`Vibe model catalog failed (HTTP ${response.status})`);
+    const catalog: unknown = await response.json();
+    if (!isRecord(catalog) || !Array.isArray(catalog.models)) {
+        throw new Error('Invalid Vibe model catalog');
+    }
+    const entries = catalog.models.filter(isRecord);
+
+    return getBuiltinModels('mistral')
+        .filter((base) => VIBE_MODEL_IDS.has(base.id))
+        .map((base) => {
+            const entry =
+                entries.find((candidate) => candidate.id === base.id) ??
+                entries.find(
+                    (candidate) =>
+                        Array.isArray(candidate.aliases) && candidate.aliases.includes(base.id),
+                ) ??
+                {};
+            const parameters = isRecord(entry.parameters) ? entry.parameters : {};
+            const threshold =
+                typeof parameters.auto_compact_threshold === 'number'
+                    ? parameters.auto_compact_threshold
+                    : base.contextWindow;
+            const window =
+                typeof entry.max_context_length === 'number'
+                    ? entry.max_context_length
+                    : base.contextWindow;
+            const visionless = isRecord(entry.capabilities) && entry.capabilities.vision === false;
+
+            return {
+                ...base,
+                name: typeof entry.label === 'string' ? entry.label : base.name,
+                provider: 'mistral-vibe',
+                input: visionless
+                    ? base.input.filter((modality) => modality !== 'image')
+                    : base.input,
+                contextWindow: Math.min(window, threshold),
+            };
+        });
+};
+
 const registerMistralVibe = async (pi: ExtensionAPI): Promise<void> => {
     const cliVersion = await loadCliVersion();
     const models = getBuiltinModels('mistral')
@@ -42,7 +94,9 @@ const registerMistralVibe = async (pi: ExtensionAPI): Promise<void> => {
             contextWindow: Math.min(model.contextWindow, VIBE_AUTO_COMPACT_AT),
         }));
     if (models.length === 0) {
-        throw new Error("pi-mistral found no Vibe models in Pi's Mistral catalog. Update Pi or pi-mistral.");
+        throw new Error(
+            "pi-mistral found no Vibe models in Pi's Mistral catalog. Update Pi or pi-mistral.",
+        );
     }
 
     pi.registerProvider(
@@ -52,9 +106,11 @@ const registerMistralVibe = async (pi: ExtensionAPI): Promise<void> => {
             baseUrl: 'https://api.mistral.ai',
             auth: { oauth: vibeAuth },
             models,
+            fetchModels: loadVibeModels,
             api: withVibeIdentity(mistralConversationsApi(), cliVersion),
         }),
     );
 };
 
 export default registerMistralVibe;
+

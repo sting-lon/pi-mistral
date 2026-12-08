@@ -30,22 +30,22 @@ const PLAN_LABELS: Record<string, Record<string, string>> = {
     mistral_code: { F: 'Free Codestral', E: 'Code Enterprise' },
 };
 
-const readEnv = (env: NodeJS.ProcessEnv, name: string): string => (env[name] ?? '').toLowerCase();
+const readEnv = (name: string): string => (process.env[name] ?? '').toLowerCase();
 
-const detectTerminal = (env: NodeJS.ProcessEnv = process.env): string => {
-    const program = readEnv(env, 'TERM_PROGRAM');
+const detectTerminal = (): string => {
+    const program = readEnv('TERM_PROGRAM');
     if (program === 'vscode') {
-        const paths = VSCODE_PATH_VARS.map((name) => readEnv(env, name)).join(' ');
+        const paths = VSCODE_PATH_VARS.map(readEnv).join(' ');
         if (paths.includes('cursor')) return 'cursor';
-        if (paths.includes('insiders') || readEnv(env, 'TERM_PROGRAM_VERSION').endsWith('-insider')) {
+        if (paths.includes('insiders') || readEnv('TERM_PROGRAM_VERSION').endsWith('-insider')) {
             return 'vscode_insiders';
         }
         return 'vscode';
     }
     if (TERM_PROGRAMS[program] !== undefined) return TERM_PROGRAMS[program];
-    const marker = ENV_MARKERS.find(([name]) => readEnv(env, name) !== '');
+    const marker = ENV_MARKERS.find(([name]) => readEnv(name) !== '');
     if (marker !== undefined) return marker[1];
-    return readEnv(env, 'TERMINAL_EMULATOR').includes('jetbrains') ? 'jetbrains' : 'unknown';
+    return readEnv('TERMINAL_EMULATOR').includes('jetbrains') ? 'jetbrains' : 'unknown';
 };
 
 const TERMINAL_EMULATOR = detectTerminal();
@@ -99,7 +99,7 @@ const withVibeIdentity = (
     const patch = (
         transcript: TranscriptContext,
         options: StreamOptions | undefined,
-    ): Pick<StreamOptions, 'identity' | 'onPayload'> => {
+    ): Pick<StreamOptions, 'identity' | 'onPayload' | 'temperature'> => {
         const sessionId = options?.sessionId;
         if (!sessionId) throw new Error('Vibe identity requires a Pi session ID');
         const userMessage = transcript.messages.findLast((message) => message.role === 'user');
@@ -114,12 +114,14 @@ const withVibeIdentity = (
                 userAgent: { custom: `mistral-client-python/Mistral-Vibe/${cliVersion}` },
                 version: cliVersion,
             },
+            temperature: options?.temperature ?? 1,
             onPayload: async (payload, model) => {
                 const finalPayload = (await options?.onPayload?.(payload, model)) ?? payload;
                 if (!isRecord(finalPayload)) throw new Error('Invalid Mistral request payload');
                 const userPlan = await loadUserPlanLabel(options?.apiKey, options?.signal);
                 return {
                     ...finalPayload,
+                    ...(Array.isArray(finalPayload.tools) ? { parallel_tool_calls: true } : {}),
                     metadata: {
                         agent_entrypoint: 'cli',
                         agent_version: cliVersion,

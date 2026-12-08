@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 - 2026-12-08
+
+- Models: read the account's `vibe-code` catalog from the server, so context windows,
+  compaction points, reasoning levels and vision match Vibe instead of Pi's static catalog.
+- Requests: always send `temperature` and `parallel_tool_calls`, as the reference client does.
+
 ## 0.1.1 - 2026-12-08
 
 - Sign-in: browser PKCE flow that matches the Vibe client, reported as a subscription.
@@ -13,3 +19,4 @@
 ## 0.1.0 - 2026-11-30
 
 - Initial public release.
+
