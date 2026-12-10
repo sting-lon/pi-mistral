@@ -5,9 +5,9 @@ import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { vibeAuth } from './auth.ts';
 import { isRecord } from './is-record.ts';
-import { withVibeIdentity } from './vibe-identity.ts';
+import { withVibeIdentity, type ModelDefaults } from './vibe-identity.ts';
 
-const PINNED_CLI_VERSION = '3.2.1';
+const PINNED_CLI_VERSION = '3.2.2';
 const VIBE_AUTO_COMPACT_AT = 400_000;
 const VIBE_MODEL_IDS = new Set([
     'mistral-large-4',
@@ -16,6 +16,12 @@ const VIBE_MODEL_IDS = new Set([
     'zai-glm-5-3-flash',
     'deepseek-v4-1-flash-1017',
 ]);
+
+type ThinkingKey = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
+const THINKING_KEYS = new Set<ThinkingKey>(['minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+
+const modelDefaults = new Map<string, ModelDefaults>();
 
 const loadCliVersion = async (): Promise<string> => {
     try {
@@ -31,6 +37,17 @@ const loadCliVersion = async (): Promise<string> => {
     } catch {
         return PINNED_CLI_VERSION;
     }
+};
+
+const thinkingLevelMap = (levels: unknown): Partial<Record<ThinkingKey, string>> | undefined => {
+    if (!Array.isArray(levels)) return undefined;
+    const map: Partial<Record<ThinkingKey, string>> = {};
+    for (const level of levels) {
+        if (typeof level !== 'string') continue;
+        if (THINKING_KEYS.has(level as ThinkingKey)) map[level as ThinkingKey] = level;
+        else if (level === 'none') map.off = level;
+    }
+    return Object.keys(map).length > 0 ? map : undefined;
 };
 
 const loadVibeModels = async (
@@ -51,6 +68,8 @@ const loadVibeModels = async (
     }
     const entries = catalog.models.filter(isRecord);
 
+    modelDefaults.clear();
+
     return getBuiltinModels('mistral')
         .filter((base) => VIBE_MODEL_IDS.has(base.id))
         .map((base) => {
@@ -59,8 +78,7 @@ const loadVibeModels = async (
                 entries.find(
                     (candidate) =>
                         Array.isArray(candidate.aliases) && candidate.aliases.includes(base.id),
-                ) ??
-                {};
+                ) ?? {};
             const parameters = isRecord(entry.parameters) ? entry.parameters : {};
             const threshold =
                 typeof parameters.auto_compact_threshold === 'number'
@@ -71,6 +89,12 @@ const loadVibeModels = async (
                     ? entry.max_context_length
                     : base.contextWindow;
             const visionless = isRecord(entry.capabilities) && entry.capabilities.vision === false;
+            const levels = thinkingLevelMap(parameters.reasoning);
+
+            modelDefaults.set(base.id, {
+                temperature:
+                    typeof parameters.temperature === 'number' ? parameters.temperature : undefined,
+            });
 
             return {
                 ...base,
@@ -80,6 +104,8 @@ const loadVibeModels = async (
                     ? base.input.filter((modality) => modality !== 'image')
                     : base.input,
                 contextWindow: Math.min(window, threshold),
+                reasoning: levels !== undefined ? true : base.reasoning,
+                thinkingLevelMap: levels ?? base.thinkingLevelMap,
             };
         });
 };
@@ -107,10 +133,9 @@ const registerMistralVibe = async (pi: ExtensionAPI): Promise<void> => {
             auth: { oauth: vibeAuth },
             models,
             fetchModels: loadVibeModels,
-            api: withVibeIdentity(mistralConversationsApi(), cliVersion),
+            api: withVibeIdentity(mistralConversationsApi(), cliVersion, modelDefaults),
         }),
     );
 };
 
 export default registerMistralVibe;
-

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.3 - 2026-12-10
+
+- Images: a request carries at most 8 images, the number Mistral documents and the
+  number Vibe accepts per message. The newest images are kept and the older ones
+  become `[Image]`, so a session that accumulates screenshots or `read` images no
+  longer fails every turn with `Total number of images exceeds the maximum
+allowed` — and compaction, which sends the same history, no longer fails with
+  it either.
+- Attribution: the request `metadata` now matches Vibe's `build_request_metadata`
+  field for field and in the same order — `agent_entrypoint`, `agent_version`,
+  `client_name`, `client_version`, `os`, `arch`, `os_version`, `version`,
+  `terminal_emulator`, `session_id`, `user_plan`, `call_type`, `call_source`,
+  `host_kind`. `arch` follows `platform.machine().lower()`, so Windows reports
+  `amd64` and Linux `x86_64`. The fabricated `message_id` is gone: Vibe sends the
+  client's own message id and omits the field when it has none.
+- Models: the catalog's `parameters.temperature` is applied when it is set, and
+  `parameters.reasoning` becomes the model's thinking levels, so `--thinking`
+  sends `reasoning_effort` the way Vibe does.
+- Version: the CLI version reported to Mistral is pinned to 3.2.2 when PyPI is
+  unreachable.
+
 ## 0.1.2 - 2026-12-08
 
 - Models: read the account's `vibe-code` catalog from the server, so context windows,

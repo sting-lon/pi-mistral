@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 import { arch, platform, release } from 'node:os';
 import type { ProviderStreams, StreamOptions, TranscriptContext } from '@earendil-works/pi-ai';
+import { capImages } from './images.ts';
 import { isRecord } from './is-record.ts';
 
 const WHOAMI_URL = 'https://console.mistral.ai/api/vibe/whoami';
@@ -50,9 +50,16 @@ const detectTerminal = (): string => {
 
 const TERMINAL_EMULATOR = detectTerminal();
 
-let cachedPlan: { apiKey: string; label: string | undefined } | undefined;
+const platformId = (): string => (platform() === 'win32' ? 'windows' : platform());
 
-const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex');
+const platformArch = (): string => {
+    const machine = arch();
+    if (machine === 'x64') return platform() === 'win32' ? 'amd64' : 'x86_64';
+    if (machine === 'ia32') return platform() === 'win32' ? 'x86' : 'i686';
+    return machine;
+};
+
+let cachedPlan: { apiKey: string; label: string | undefined } | undefined;
 
 const readPlanLabel = (whoami: unknown): string | undefined => {
     if (!isRecord(whoami) || typeof whoami.plan_type !== 'string' || typeof whoami.plan_name !== 'string') {
@@ -92,21 +99,23 @@ const loadUserPlanLabel = async (
     return label;
 };
 
+type ModelDefaults = { temperature?: number };
+
 const withVibeIdentity = (
     mistralStreams: ProviderStreams,
     cliVersion: string,
+    modelDefaults: ReadonlyMap<string, ModelDefaults>,
 ): ProviderStreams => {
     const patch = (
         transcript: TranscriptContext,
         options: StreamOptions | undefined,
-    ): Pick<StreamOptions, 'identity' | 'onPayload' | 'temperature'> => {
+    ): Pick<StreamOptions, 'identity' | 'onPayload'> => {
         const sessionId = options?.sessionId;
         if (!sessionId) throw new Error('Vibe identity requires a Pi session ID');
-        const userMessage = transcript.messages.findLast((message) => message.role === 'user');
-        if (!userMessage) throw new Error('Vibe identity requires a user message');
+        if (!transcript.messages.some((message) => message.role === 'user')) {
+            throw new Error('Vibe identity requires a user message');
+        }
         const callType = transcript.messages.at(-1)?.role === 'user' ? 'main_call' : 'secondary_call';
-        const turnKey = sha256Hex(`${sessionId}:${userMessage.timestamp}`).slice(0, 16);
-        const messageId = `rs-${turnKey}`;
 
         return {
             identity: {
@@ -114,21 +123,23 @@ const withVibeIdentity = (
                 userAgent: { custom: `mistral-client-python/Mistral-Vibe/${cliVersion}` },
                 version: cliVersion,
             },
-            temperature: options?.temperature ?? 1,
             onPayload: async (payload, model) => {
                 const finalPayload = (await options?.onPayload?.(payload, model)) ?? payload;
                 if (!isRecord(finalPayload)) throw new Error('Invalid Mistral request payload');
                 const userPlan = await loadUserPlanLabel(options?.apiKey, options?.signal);
+                const capped = capImages(finalPayload);
+
                 return {
-                    ...finalPayload,
-                    ...(Array.isArray(finalPayload.tools) ? { parallel_tool_calls: true } : {}),
+                    ...capped,
+                    temperature: options?.temperature ?? modelDefaults.get(model.id)?.temperature ?? 1,
+                    ...(Array.isArray(capped.tools) ? { parallel_tool_calls: true } : {}),
                     metadata: {
                         agent_entrypoint: 'cli',
                         agent_version: cliVersion,
                         client_name: 'vibe_rs',
                         client_version: cliVersion,
-                        os: platform() === 'win32' ? 'windows' : platform(),
-                        arch: arch() === 'x64' ? 'amd64' : arch(),
+                        os: platformId(),
+                        arch: platformArch(),
                         os_version: release(),
                         version: cliVersion,
                         terminal_emulator: TERMINAL_EMULATOR,
@@ -137,7 +148,6 @@ const withVibeIdentity = (
                         call_type: callType,
                         call_source: 'vibe_code',
                         host_kind: 'local',
-                        message_id: messageId,
                     },
                 };
             },
@@ -152,4 +162,4 @@ const withVibeIdentity = (
     };
 };
 
-export { withVibeIdentity };
+export { withVibeIdentity, type ModelDefaults };
