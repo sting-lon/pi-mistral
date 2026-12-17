@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Models: the Vibe catalog can serve a model before Pi's bundled Mistral catalog
+  knows it, and the id allowlist used to drop those. Such a model is now built from
+  its catalog entry (`label`, `max_context_length`, `parameters.reasoning`, vision
+  capability) instead of being skipped, so it works without waiting for a Pi
+  release. Mistral 5 Flash and Nano (`mistral-5-0-flash`, `mistral-5-0-nano`) are
+  the first ones to need it. They keep a zero per-token cost, like the rest of the
+  subscription.
+
 ## 0.1.3 - 2026-12-10
 
 - Images: a request carries at most 8 images, the number Mistral documents and the
