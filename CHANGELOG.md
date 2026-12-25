@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Models: the Vibe catalog is the source of truth. Every model it serves is registered,
+  including models Pi's builtin catalog does not know yet (Mistral 5 Flash and Nano).
+  A catalog model with no builtin definition is built from its catalog entry: `label` as
+  name, `max_context_length` and `auto_compact_threshold` as window, `parameters.reasoning`
+  as thinking levels, `capabilities.vision` as image input. Cost stays zero and output is
+  capped at 65 536 tokens until Pi ships a definition.
+- Models: builtin definitions are resolved by catalog id or alias, so `mistral-large-4`
+  still maps to `mistral-large-4-0` and keeps its cost and output limit.
+- Models: read the OAuth access token in the catalog request. `fetchModels` only read
+  `api_key` credentials, so with the Vibe browser sign-in the catalog refresh always
+  returned an empty list.
+
 ## 0.1.3 - 2026-12-10
 
 - Images: a request carries at most 8 images, the number Mistral documents and the
